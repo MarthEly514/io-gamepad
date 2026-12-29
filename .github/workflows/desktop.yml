@@ -1,0 +1,44 @@
+# Tests and builds the desktop app on every system. Download the results from the run's page.
+name: Desktop app
+on:
+  push:
+    paths: ["pc/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux }
+          - { os: windows-latest, name: windows }
+          - { os: macos-latest, name: mac-apple-silicon }
+          - { os: macos-15-intel, name: mac-intel }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: pc
+    env:
+      VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+      - run: pip install -r requirements.txt pyinstaller pillow
+      - run: python -m unittest
+      - run: pyinstaller gamepad.spec
+      # Zipping here keeps the app's symlinks and permissions, which the upload would drop.
+      - if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/IO-Pad.app IO-Pad-mac.zip && rm -rf dist && mkdir dist && mv IO-Pad-mac.zip dist
+      - if: runner.os == 'Linux'
+        run: tar czf IO-Pad-linux.tar.gz -C dist IO-Pad && rm dist/IO-Pad && mv IO-Pad-linux.tar.gz dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IO-Pad-${{ matrix.name }}
+          path: pc/dist/
