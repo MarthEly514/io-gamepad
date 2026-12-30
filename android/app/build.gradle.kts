@@ -16,8 +16,8 @@ android {
         applicationId = "dev.ely.gamepad"
         minSdk = 28 // first version where a phone can act as a Bluetooth gamepad
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     if (signing.exists()) {

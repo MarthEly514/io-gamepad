@@ -81,7 +81,8 @@ To release, set `VERSION` in `pc/iopad.py`, commit, and push a matching tag such
   get stuck otherwise, and then needs a restart before it can be a gamepad again.
 
 On the PlayStation layout the touchpad moves the PC's pointer. Tap to click, or hold still for a moment
-and then slide to drag. After updating the app, update the desktop app too, and pair Bluetooth again.
+and then slide to drag. After updating the app, update the desktop app too, and pair Bluetooth again: the PC keeps the old button order
+otherwise.
 
 While it's open, the desktop app accepts controller input from anyone on the network, so use it on networks you trust.
 

@@ -20,9 +20,17 @@ class PadStateTest {
 
     @Test
     fun hidReport() {
-        // Buttons 1, 5, 10 and 16; hat up-right; sticks unsigned around 0x8000.
-        assertEquals("1182" + "02" + "0000" + "ffff" + "0080" + "ffbf" + "00" + "ff", busy.hidReport().hex())
+        // The 1st, 4th and 12th button; hat up-right; sticks unsigned around 0x8000.
+        assertEquals("0908" + "02" + "0000" + "ffff" + "0080" + "ffbf" + "00" + "ff", busy.hidReport().hex())
         assertEquals("0000" + "00" + "00800080" + "00800080" + "0000", PadState().hidReport().hex())
+    }
+
+    @Test
+    fun triggersStopHalfway() {
+        val pulled = PadState(rt = 1f)
+        assertEquals("0080", pulled.halfway(PadState())!!.hidReport().hex().takeLast(4))
+        assertEquals(null, pulled.halfway(pulled))
+        assertEquals(null, PadState().halfway(pulled))
     }
 
     @Test

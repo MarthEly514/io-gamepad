@@ -85,6 +85,10 @@ class BluetoothLink(
             val state = next(1000)
             val host = host
             if (host != null) {
+                state.halfway(last)?.let {
+                    hid?.sendReport(host, PadState.HID_GAMEPAD, it.hidReport())
+                    Thread.sleep(40) // browsers look about every 16
+                }
                 hid?.sendReport(host, PadState.HID_GAMEPAD, state.hidReport())
                 val mouse = state.mouseReport(last)
                 if (!mouse.contentEquals(state.mouseReport(state)) || (state.buttons xor last.buttons) and Btn.TOUCHPAD != 0) {

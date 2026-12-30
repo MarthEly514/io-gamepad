@@ -55,13 +55,22 @@ data class PadState(
             .putShort((touchX - last.touchX).toShort()).putShort((touchY - last.touchY).toShort())
             .array()
 
+    /**
+     * The step to send first when a trigger jumps past its middle, or null. Browsers ignore an axis until
+     * they have seen it near the middle, which a real trigger always passes.
+     */
+    fun halfway(last: PadState): PadState? {
+        fun jumps(from: Float, to: Float) = from < 0.45f && to > 0.55f
+        val left = jumps(last.lt, lt)
+        val right = jumps(last.rt, rt)
+        return if (left || right) copy(lt = if (left) 0.5f else lt, rt = if (right) 0.5f else rt) else null
+    }
+
     /** Bluetooth report [HID_GAMEPAD]. */
     fun hidReport(): ByteArray {
         fun axis(v: Float) = ((v + 1) / 2 * 65535).roundToInt().toShort()
         var bits = 0
         HID_BUTTONS.forEachIndexed { i, button -> if (buttons and button != 0) bits = bits or (1 shl i) }
-        if (lt > 0) bits = bits or (1 shl 8)
-        if (rt > 0) bits = bits or (1 shl 9)
         return ByteBuffer.allocate(HID_REPORT_SIZE).order(ByteOrder.LITTLE_ENDIAN)
             .putShort(bits.toShort()).put(hat().toByte())
             .putShort(axis(lx)).putShort(axis(ly)).putShort(axis(rx)).putShort(axis(ry))
@@ -94,23 +103,27 @@ data class PadState(
         val DISCOVER = "GP?".toByteArray()
         val OFFER = "GP!".toByteArray()
 
-        /** Button order operating systems expect from a gamepad; 0 marks numbers left unused. */
+        /**
+         * The buttons and axes are those of an Xbox pad on Linux, in the same order, because browsers and
+         * many games only count them. The touchpad's click comes after.
+         */
         private val HID_BUTTONS = intArrayOf(
-            Btn.A, Btn.B, 0, Btn.X, Btn.Y, 0, Btn.LB, Btn.RB, 0, 0, // the last two are the triggers
-            Btn.BACK, Btn.START, Btn.GUIDE, Btn.L3, Btn.R3, Btn.TOUCHPAD,
+            Btn.A, Btn.B, Btn.X, Btn.Y, Btn.LB, Btn.RB, Btn.BACK, Btn.START, Btn.GUIDE, Btn.L3, Btn.R3, Btn.TOUCHPAD,
         )
 
         val HID_DESCRIPTOR: ByteArray = intArrayOf(
             0x05, 0x01, 0x09, 0x05, 0xA1, 0x01, 0x85, 0x01, // Generic Desktop, Gamepad, Application, report 1
-            0x05, 0x09, 0x19, 0x01, 0x29, 0x10, // Buttons 1-16
-            0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x10, 0x81, 0x02,
+            0x05, 0x09, 0x09, 0x01, 0x09, 0x02, 0x09, 0x04, 0x09, 0x05, 0x09, 0x07, 0x09, 0x08, // Buttons, see HID_BUTTONS
+            0x09, 0x0B, 0x09, 0x0C, 0x09, 0x0D, 0x09, 0x0E, 0x09, 0x0F, 0x09, 0x10,
+            0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x0C, 0x81, 0x02,
+            0x95, 0x04, 0x81, 0x03, // Padding to whole bytes
             0x05, 0x01, 0x09, 0x39, // Hat switch, 1-8 with a null state
             0x15, 0x01, 0x25, 0x08, 0x35, 0x00, 0x46, 0x3B, 0x01, 0x65, 0x14,
             0x75, 0x04, 0x95, 0x01, 0x81, 0x42,
             0x45, 0x00, 0x65, 0x00, 0x81, 0x03, // Padding to a whole byte
-            0x09, 0x30, 0x09, 0x31, 0x09, 0x32, 0x09, 0x35, // X, Y, Z, Rz: the two sticks
+            0x09, 0x30, 0x09, 0x31, 0x09, 0x33, 0x09, 0x34, // X, Y, Rx, Ry: the two sticks
             0x15, 0x00, 0x27, 0xFF, 0xFF, 0x00, 0x00, 0x75, 0x10, 0x95, 0x04, 0x81, 0x02,
-            0x05, 0x02, 0x09, 0xC5, 0x09, 0xC4, // Brake and accelerator: the two triggers
+            0x09, 0x32, 0x09, 0x35, // Z and Rz: the two triggers
             0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x02, 0x81, 0x02,
             0xC0,
             0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, 0x02, // Mouse, for the touchpad, report 2
