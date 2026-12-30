@@ -43,8 +43,13 @@ class BluetoothLink(
     private val registerAgain = Runnable { registerAgain() }
     private val call = Runnable { call() }
 
-    private val bonds = object : BroadcastReceiver() {
+    private val changes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                // If Bluetooth goes off while the phone is a gamepad, Android can't make it one again until a restart.
+                if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0) == BluetoothAdapter.STATE_TURNING_OFF) hid?.unregisterApp()
+                return
+            }
             if (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0) != BluetoothDevice.BOND_BONDED) return
             @Suppress("DEPRECATION") // the replacement needs Android 13
             val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
@@ -56,7 +61,9 @@ class BluetoothLink(
 
     init {
         report(LinkStatus(false, "Starting Bluetooth"))
-        context.registerReceiver(bonds, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+        context.registerReceiver(changes, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED).apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        })
         if (!adapter.getProfileProxy(context, Profile(), BluetoothProfile.HID_DEVICE)) {
             report(LinkStatus(false, "This phone can't be a Bluetooth gamepad"))
         }
@@ -94,14 +101,18 @@ class BluetoothLink(
 
     private fun register() {
         val device = hid
-        if (!running || registered || device == null) return
+        if (!running || registered || device == null || !adapter.isEnabled) return
         attempts++
-        report(LinkStatus(false, if (attempts < 5) "Getting the gamepad ready" else "Another app may be using Bluetooth input"))
         val settings = BluetoothHidDeviceAppSdpSettings(
             "I/O Pad", "Phone gamepad", "I/O Pad",
             BluetoothHidDevice.SUBCLASS2_GAMEPAD, PadState.HID_DESCRIPTOR,
         )
         val accepted = device.registerApp(settings, null, null, context.mainExecutor, Callback())
+        report(LinkStatus(false, when {
+            attempts < 5 -> "Getting the gamepad ready"
+            accepted -> "Android's Bluetooth is stuck. Restart this phone, then open I/O again."
+            else -> "Another app may be using Bluetooth input"
+        }))
         main.postDelayed(registerAgain, if (accepted) 2000 else 0) // unless confirmed before that
     }
 
@@ -200,7 +211,7 @@ class BluetoothLink(
     override fun stop() {
         super.stop()
         main.removeCallbacksAndMessages(null)
-        context.unregisterReceiver(bonds)
+        context.unregisterReceiver(changes)
         host?.let { hid?.disconnect(it) }
         release()
     }

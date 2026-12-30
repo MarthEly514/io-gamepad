@@ -39,11 +39,18 @@ Anyway.
 
 ## Install the phone app
 
+Download `iopad-android.apk` from the [latest release](https://github.com/MarthEly514/io-gamepad/releases/latest)
+and open it on the phone. Or build a test version:
+
 ```
 cd android
 ./gradlew assembleDebug
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
+
+The release version is `./gradlew assembleRelease`, signed with the key in `~/.android/io-pad`. For an update, raise
+`versionCode` and `versionName` in `android/app/build.gradle.kts` first. Android only installs updates that are
+signed with the same key, so test and release versions can't replace each other.
 
 ## Build the receiver
 
@@ -70,7 +77,8 @@ To release, set `VERSION` in `pc/iopad.py`, commit, and push a matching tag such
   pair from the PC with the app on screen. If they were already paired, the PC may remember a plain phone and
   refuse the controller: disconnect and reconnect it on the PC, or remove the pairing on both sides. The phone is a generic
   Bluetooth gamepad, whatever layout is on screen. Windows games that only support Xbox pads need
-  Steam Input in between, or Wi-Fi/USB mode.
+  Steam Input in between, or Wi-Fi/USB mode. Leave the app before turning the phone's Bluetooth off: Android can
+  get stuck otherwise, and then needs a restart before it can be a gamepad again.
 
 On the PlayStation layout the touchpad moves the PC's pointer. Tap to click, or hold still for a moment
 and then slide to drag. After updating the app, update the desktop app too, and pair Bluetooth again.

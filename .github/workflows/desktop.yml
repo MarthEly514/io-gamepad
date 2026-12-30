@@ -58,7 +58,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$(python iopad.py -version)" package\windows.iss
           Start-Process dist\iopad-windows-setup.exe "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
-          $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + $env:Path
+          $env:Path += ";" + [Environment]::GetEnvironmentVariable("Path", "User")  # after, as it has a fake python
           python package\check.py iopad -launch
           python package\check.py IO-Pad
 
