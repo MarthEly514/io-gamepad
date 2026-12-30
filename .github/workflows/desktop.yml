@@ -1,7 +1,9 @@
-# Tests and builds the desktop app on every system. Download the results from the run's page.
+# Tests the desktop app and builds its installers on every system. A tag like v1.0.0 also publishes them as a release.
 name: Desktop app
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
     paths: ["pc/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 permissions:
@@ -28,17 +30,55 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - if: runner.os == 'Linux' && github.ref_type == 'tag'
+        name: Check that the tag matches VERSION in iopad.py
+        run: test "v$(python3 iopad.py -version)" = "$GITHUB_REF_NAME"
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
       - run: pip install -r requirements.txt pyinstaller pillow
       - run: python -m unittest
       - run: pyinstaller gamepad.spec
-      # Zipping here keeps the app's symlinks and permissions, which the upload would drop.
-      - if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent dist/IO-Pad.app IO-Pad-mac.zip && rm -rf dist && mkdir dist && mv IO-Pad-mac.zip dist
+
+      # Make each installer, install it, and check that both the command and the window work.
       - if: runner.os == 'Linux'
-        run: tar czf IO-Pad-linux.tar.gz -C dist IO-Pad && rm dist/IO-Pad && mv IO-Pad-linux.tar.gz dist
+        run: |
+          package/linux.sh
+          sudo apt-get install -y ./dist/iopad-linux-amd64.deb
+          python package/check.py iopad -launch
+          python package/check.py iopad
+      - if: runner.os == 'macOS'
+        run: |
+          package/mac.sh ${{ matrix.name }}
+          sudo installer -pkg dist/iopad-${{ matrix.name }}.pkg -target /
+          python package/check.py iopad -launch
+          python package/check.py /Applications/IO-Pad.app/Contents/MacOS/IO-Pad
+      - if: runner.os == 'Windows'
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$(python iopad.py -version)" package\windows.iss
+          Start-Process dist\iopad-windows-setup.exe "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + $env:Path
+          python package\check.py iopad -launch
+          python package\check.py IO-Pad
+
       - uses: actions/upload-artifact@v4
         with:
-          name: IO-Pad-${{ matrix.name }}
-          path: pc/dist/
+          name: iopad-${{ matrix.name }}
+          path: pc/dist/iopad-*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" iopad-* --verify-tag --title "I/O Pad ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -471,7 +471,8 @@ def main():
         sys.exit(f"Port {PORT} is not available ({e.strerror}). Is the receiver already running?")
     print(f"{socket.gethostname()} is waiting for phones on port {PORT}. Ctrl+C to stop.")
     if sys.platform == "darwin":
-        print("macOS: Wi-Fi and USB play as keyboard and mouse. Use Bluetooth for a real controller.")
+        print("macOS: Wi-Fi and USB play as keyboard and mouse. Use Bluetooth for a real controller.\n"
+              "If no keys arrive, allow your terminal in System Settings > Privacy & Security > Accessibility.")
     if firewall_blocks():
         print("The ufw firewall is on. If the phone can't find this PC over Wi-Fi, run once:\n"
               f"  sudo ufw allow {PORT}/udp")
@@ -482,7 +483,8 @@ def main():
     except KeyboardInterrupt:
         pass
     except PadError as e:
-        sys.exit(f"{e} {e.hint}")
+        packaged_windows = sys.platform == "win32" and getattr(sys, "frozen", False)
+        sys.exit(f"{e} " + ("Open I/O Pad from the Start menu to install it." if packaged_windows else e.hint))
     finally:
         receiver.close()
 

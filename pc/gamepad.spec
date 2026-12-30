@@ -10,7 +10,7 @@ if sys.platform == "win32":
 elif sys.platform == "darwin":
     hidden = collect_submodules("pynput") + ["ApplicationServices"]
 
-a = Analysis(["gamepad_app.py"], datas=datas, binaries=binaries, hiddenimports=hidden, excludes=["tkinter"])
+a = Analysis(["iopad.py"], datas=datas, binaries=binaries, hiddenimports=hidden, excludes=["tkinter"])
 pyz = PYZ(a.pure)
 if sys.platform == "darwin":
     exe = EXE(pyz, a.scripts, exclude_binaries=True, name="IO-Pad", console=False)
@@ -19,4 +19,7 @@ if sys.platform == "darwin":
                  info_plist={"NSHighResolutionCapable": True,
                              "NSLocalNetworkUsageDescription": "Receives controller input from your phone."})
 else:
-    exe = EXE(pyz, a.scripts, a.binaries, a.datas, name="IO-Pad", console=False, icon="icon.png")
+    programs = [EXE(pyz, a.scripts, exclude_binaries=True, name="iopad", icon="icon.png")]
+    if sys.platform == "win32":  # there, a program either has a terminal or it doesn't
+        programs.append(EXE(pyz, a.scripts, exclude_binaries=True, name="IO-Pad", console=False, icon="icon.png"))
+    COLLECT(*programs, a.binaries, a.datas, name="IO-Pad")

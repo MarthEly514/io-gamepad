@@ -111,7 +111,7 @@ class MainActivity : Activity(), MenuActions {
                 adapter == null -> show(LinkStatus(false, "This phone has no Bluetooth"))
                 !bluetoothAllowed() -> show(LinkStatus(false, "Bluetooth not allowed yet"))
                 !adapter.isEnabled -> show(LinkStatus(false, "Turn on Bluetooth"))
-                else -> link = BluetoothLink(this, adapter, settings.bluetoothAddress.ifEmpty { null }, pad.state, listener())
+                else -> link = BluetoothLink(this, adapter, settings.bluetoothAddress.ifEmpty { null }, pad.state, ::pcConnected, listener())
             }
         }
     }
@@ -143,8 +143,17 @@ class MainActivity : Activity(), MenuActions {
 
     override fun appearanceChanged() = pad.rebuild()
 
+    private fun pcConnected(address: String) {
+        if (settings.bluetoothAddress == address) return
+        settings.bluetoothAddress = address
+        menu.render()
+    }
+
     override fun connectionChanged() {
-        connect()
+        val current = link
+        // Bluetooth stays registered as a gamepad; doing that anew takes seconds.
+        if (settings.mode == Mode.BLUETOOTH && current is BluetoothLink) current.choose(settings.bluetoothAddress.ifEmpty { null })
+        else connect()
         updateDiscovery()
         pad.invalidate()
     }
@@ -169,6 +178,7 @@ class MainActivity : Activity(), MenuActions {
     @Suppress("DEPRECATION") // the replacement needs AndroidX
     override fun makeVisible() {
         settings.bluetoothAddress = "" // let the new PC be the one to connect
+        (link as? BluetoothLink)?.choose(null)
         startActivityForResult(
             Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
                 .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 180), 0,
@@ -181,7 +191,7 @@ class MainActivity : Activity(), MenuActions {
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) = refreshBluetooth()
 
     private fun refreshBluetooth() {
-        connect()
+        if (link !is BluetoothLink) connect()
         menu.render()
     }
 

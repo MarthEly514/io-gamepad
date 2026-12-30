@@ -3,10 +3,41 @@
 Turns an Android phone (9 or newer) into an Xbox or PlayStation controller for a PC.
 
 - `android/`: the app
-- `pc/gamepad_app.py`: the desktop app for Linux, Windows and macOS, for Wi-Fi and USB. Bluetooth doesn't
-  need it. `pc/gamepad_receiver.py` does the work and also runs alone in a terminal.
+- `pc/`: the desktop app (receiver) for Linux, Windows and macOS, for Wi-Fi and USB. Bluetooth doesn't need it.
 
-## Install
+## Install the receiver
+
+Download it from the [latest release](https://github.com/MarthEly514/io-gamepad/releases/latest):
+
+| System | File |
+|---|---|
+| Ubuntu 22.04+, Debian 12+, Mint | `iopad-linux-amd64.deb`, then `sudo apt install ./iopad-linux-amd64.deb` |
+| Other Linux | `iopad-linux-x64.tar.gz`: unpack and run `IO-Pad/iopad` |
+| Windows | `iopad-windows-setup.exe` |
+| Mac with an Apple chip | `iopad-mac-apple-silicon.pkg` |
+| Mac with an Intel chip | `iopad-mac-intel.pkg` |
+
+Open I/O Pad from your apps, or use the command it installs (in a new terminal):
+
+```
+iopad            # opens the window
+iopad -launch    # receives in the terminal, without a window; Ctrl+C stops it
+```
+
+Only one of them can run at a time. The app walks you through anything your system still has to allow:
+
+| | One-time step | What games see over Wi-Fi and USB |
+|---|---|---|
+| Linux | none with the `.deb`; otherwise "Allow controllers" | Xbox 360 pad or DualShock 4 |
+| Windows | "Install the driver" (ViGEmBus), if it asks | Xbox 360 pad or DualShock 4 |
+| macOS | "Let I/O Pad press keys" | keyboard and mouse |
+
+With `iopad -launch` on a Mac, allow your terminal under Privacy & Security > Accessibility instead.
+
+The builds aren't signed. Windows: More info > Run anyway. macOS: System Settings > Privacy & Security > Open
+Anyway.
+
+## Install the phone app
 
 ```
 cd android
@@ -14,18 +45,7 @@ cd android
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
-On the PC, start I/O Pad (`IO-Pad`). It walks you through anything your system still has to allow.
-
-| | One-time step | What games see over Wi-Fi and USB |
-|---|---|---|
-| Linux | "Allow controllers", if it asks | Xbox 360 pad or DualShock 4 |
-| Windows | "Install the driver" (ViGEmBus), if it asks | Xbox 360 pad or DualShock 4 |
-| macOS | "Let I/O Pad press keys" | keyboard and mouse |
-
-The builds aren't signed. Windows: More info > Run anyway. macOS: System Settings > Privacy & Security > Open
-Anyway.
-
-### Building the desktop app
+## Build the receiver
 
 Each system can only build its own version:
 
@@ -35,7 +55,10 @@ pip install -r requirements.txt pyinstaller pillow
 pyinstaller gamepad.spec        # result in pc/dist
 ```
 
-On GitHub, `.github/workflows/desktop.yml` builds all of them. From source, run `python3 gamepad_app.py`.
+Then `package/linux.sh`, `package/mac.sh` or `package/windows.iss` makes the installer. On GitHub,
+`.github/workflows/desktop.yml` does all of this. From source, run `python3 iopad.py`.
+
+To release, set `VERSION` in `pc/iopad.py`, commit, and push a matching tag such as `v1.0.0`.
 
 ## Connect
 
@@ -43,9 +66,9 @@ On GitHub, `.github/workflows/desktop.yml` builds all of them. From source, run 
   The PC's firewall must allow UDP port 45454 (`sudo ufw allow 45454/udp` on Ubuntu).
 - **USB:** turn on USB debugging, install `adb` on the PC, plug in and open the desktop app.
   Without USB debugging, turn on USB tethering and use Wi-Fi mode.
-- **Bluetooth:** if the phone and PC are already paired, remove that pairing on both sides first. The PC
-  remembers it as a plain phone and refuses the controller. Then open the app in Bluetooth mode, tap
-  "Make this phone visible" and pair from the PC, keeping the app open. The phone is a generic
+- **Bluetooth:** open the app in Bluetooth mode, tap "Make this phone visible", wait for "Ready to pair" and
+  pair from the PC with the app on screen. If they were already paired, the PC may remember a plain phone and
+  refuse the controller: disconnect and reconnect it on the PC, or remove the pairing on both sides. The phone is a generic
   Bluetooth gamepad, whatever layout is on screen. Windows games that only support Xbox pads need
   Steam Input in between, or Wi-Fi/USB mode.
 

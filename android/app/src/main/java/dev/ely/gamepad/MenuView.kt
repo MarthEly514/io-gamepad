@@ -176,8 +176,8 @@ class MenuView(
         }
         into.heading("New PC")
         into.addView(option("Make this phone visible", false) { actions.makeVisible() })
-        into.note("Then add a Bluetooth device on the PC and choose this phone. Keep this app open while pairing.")
-        into.note("Paired before you had this app? Remove that pairing on both sides first, or the PC will refuse the controller.")
+        into.note("When the text under I/O Pad says \"Ready to pair\", add a Bluetooth device on the PC and choose this phone. Keep this app on screen meanwhile.")
+        into.note("Already paired? With this app on screen, disconnect the phone in the PC's Bluetooth settings and connect it again. If that doesn't help, remove the pairing on both sides and pair anew.")
         into.heading("Paired devices")
         if (pcs.isEmpty()) into.note("None yet.")
         for (pc in pcs) {

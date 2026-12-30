@@ -58,7 +58,7 @@ class ReceiverTest(unittest.TestCase):
 
     def test_discovery(self):
         self.send(gr.DISCOVER)
-        self.assertEqual(self.phone.recv(64), gr.OFFER + socket.gethostname().encode())
+        self.assertEqual(self.phone.recv(300), gr.OFFER + socket.gethostname().encode())
         self.assertEqual(pads, [])
 
     def test_state_is_acknowledged_and_applied(self):

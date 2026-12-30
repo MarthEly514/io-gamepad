@@ -6,37 +6,71 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import kotlin.concurrent.thread
 
 /**
  * The phone as a standard Bluetooth gamepad, so the PC needs no extra software. [address] is the
- * paired PC to call; without one, any PC that pairs can connect. Needs BLUETOOTH_CONNECT.
+ * paired PC to call; without one, the first PC that pairs is it. Needs BLUETOOTH_CONNECT.
+ * Everything but sending happens on the main thread.
  */
 @SuppressLint("MissingPermission")
 class BluetoothLink(
     private val context: Context,
     private val adapter: BluetoothAdapter,
-    private val address: String?,
+    private var address: String?,
     initial: PadState,
+    private val onConnected: (address: String) -> Unit,
     onStatus: (LinkStatus) -> Unit,
 ) : Link(initial, onStatus) {
     private val main = Handler(Looper.getMainLooper())
-    private var hid: BluetoothHidDevice? = null
+    private var registered = false
+    private var attempts = 0 // to register
     private var calls = 0 // since the last connection
+
+    @Volatile
+    private var hid: BluetoothHidDevice? = null
 
     @Volatile
     private var host: BluetoothDevice? = null
 
+    private val register = Runnable { register() }
+    private val registerAgain = Runnable { registerAgain() }
+    private val call = Runnable { call() }
+
+    private val bonds = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0) != BluetoothDevice.BOND_BONDED) return
+            @Suppress("DEPRECATION") // the replacement needs Android 13
+            val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+            if (address != null) return
+            address = device.address
+            callIn(4000) // the PC first looks up what this phone can do
+        }
+    }
+
     init {
         report(LinkStatus(false, "Starting Bluetooth"))
-        if (!adapter.getProfileProxy(context, Profile(), BluetoothProfile.HID_DEVICE)) unsupported()
+        context.registerReceiver(bonds, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+        if (!adapter.getProfileProxy(context, Profile(), BluetoothProfile.HID_DEVICE)) {
+            report(LinkStatus(false, "This phone can't be a Bluetooth gamepad"))
+        }
         thread(name = "bluetooth-link", block = ::run)
     }
 
-    private fun unsupported() = report(LinkStatus(false, "This phone can't be a Bluetooth gamepad"))
+    /** Switches to another PC, or with null waits for a new one, without giving up the registration. */
+    fun choose(address: String?) {
+        this.address = address
+        calls = 0
+        val current = host
+        if (current != null && address != null && current.address != address) hid?.disconnect(current)
+        call()
+    }
 
     private fun run() {
         var last = PadState()
@@ -55,42 +89,73 @@ class BluetoothLink(
         }
     }
 
+    // Registration. PCs only see a gamepad while it lasts. Android drops it when the app leaves the
+    // screen, and refuses a new one, or silently forgets it, while the previous one is still ending.
+
+    private fun register() {
+        val device = hid
+        if (!running || registered || device == null) return
+        attempts++
+        report(LinkStatus(false, if (attempts < 5) "Getting the gamepad ready" else "Another app may be using Bluetooth input"))
+        val settings = BluetoothHidDeviceAppSdpSettings(
+            "I/O Pad", "Phone gamepad", "I/O Pad",
+            BluetoothHidDevice.SUBCLASS2_GAMEPAD, PadState.HID_DESCRIPTOR,
+        )
+        val accepted = device.registerApp(settings, null, null, context.mainExecutor, Callback())
+        main.postDelayed(registerAgain, if (accepted) 2000 else 0) // unless confirmed before that
+    }
+
+    private fun registerAgain() {
+        if (!running || registered) return
+        hid?.unregisterApp()
+        main.removeCallbacks(register)
+        main.postDelayed(register, 1000)
+    }
+
     private inner class Profile : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-            val device = proxy as BluetoothHidDevice
-            hid = device
-            if (!running) return release()
-            val settings = BluetoothHidDeviceAppSdpSettings(
-                "I/O Pad", "Phone gamepad", "I/O Pad",
-                BluetoothHidDevice.SUBCLASS2_GAMEPAD, PadState.HID_DESCRIPTOR,
-            )
-            if (!device.registerApp(settings, null, null, context.mainExecutor, Callback())) unsupported()
+            hid = proxy as BluetoothHidDevice
+            if (running) register() else release()
         }
 
         override fun onServiceDisconnected(profile: Int) {
             hid = null
             host = null
+            registered = false
             report(LinkStatus(false, "Bluetooth is off"))
         }
     }
 
     private inner class Callback : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
-            if (registered) call() else report(LinkStatus(false, "Another app is using Bluetooth input"))
+            if (!running) return
+            this@BluetoothLink.registered = registered
+            main.removeCallbacks(registerAgain)
+            if (registered) {
+                attempts = 0
+                call()
+            } else {
+                host = null
+                registerAgain()
+            }
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
+            if (!running) return
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     host = device
+                    address = device.address
                     calls = 0
+                    main.removeCallbacks(call)
                     report(LinkStatus(true, "Connected"))
+                    onConnected(device.address)
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     if (host == null || host == device) {
                         host = null
-                        waiting()
-                        main.postDelayed(::call, 5000)
+                        if (registered) waiting()
+                        callIn(5000)
                     }
                 }
             }
@@ -102,17 +167,26 @@ class BluetoothLink(
     }
 
     private fun waiting() = report(LinkStatus(false, when {
-        address == null -> "Waiting for a PC to pair"
-        // A PC that was paired before this app existed refuses the controller until paired again.
-        calls > 2 -> "The PC doesn't answer. Is its Bluetooth on? If so, unpair on both sides and pair again."
+        address == null -> "Ready to pair"
+        // A PC keeps what it learned while pairing, and refuses a gamepad it didn't see then.
+        calls > 2 -> "The PC doesn't answer. In its Bluetooth settings, disconnect this phone and connect it again."
         else -> "Calling the PC"
     }))
 
     private fun call() {
-        if (!running || host != null) return
-        if (address != null) calls++
+        if (!running || !registered || host != null) return
+        val pc = address
+        if (pc != null) calls++
         waiting()
-        if (address != null) hid?.connect(adapter.getRemoteDevice(address))
+        if (pc != null) {
+            hid?.connect(adapter.getRemoteDevice(pc))
+            callIn(10_000) // in case there is no answer at all
+        }
+    }
+
+    private fun callIn(delay: Long) {
+        main.removeCallbacks(call)
+        main.postDelayed(call, delay)
     }
 
     private fun release() {
@@ -126,6 +200,7 @@ class BluetoothLink(
     override fun stop() {
         super.stop()
         main.removeCallbacksAndMessages(null)
+        context.unregisterReceiver(bonds)
         host?.let { hid?.disconnect(it) }
         release()
     }

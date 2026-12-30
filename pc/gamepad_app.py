@@ -712,9 +712,9 @@ class Window(QWidget):
             self.note("This PC doesn't have adb, which USB needs. Install Android platform-tools, then reopen this app.",
                       strong=True)
         self.heading("Bluetooth")
-        self.note("Doesn't need this app. If the phone is already paired with this PC, remove that pairing on both first. "
-                  "Then choose Connect, Bluetooth in the phone app, make the phone visible, and add it in this PC's "
-                  "Bluetooth settings. Games see a generic gamepad.")
+        self.note("Doesn't need this app. In the phone app choose Connect, Bluetooth, make the phone visible and wait for "
+                  "\"Ready to pair\". Then add the phone in this PC's Bluetooth settings, with the phone app on screen. "
+                  "If it was already paired, disconnect it there and connect it again. Games see a generic gamepad.")
         self.heading("Safety")
         self.note("While this app is open, any device on the network can send it controller input. "
                   "Close it on networks you don't trust.")
@@ -802,14 +802,9 @@ class Window(QWidget):
 
 
 def main():
-    if BUNDLE and sys.platform == "linux":
-        # The bundle's libraries are for this program only, not for adb and pkexec.
-        original = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
-        os.environ.pop("LD_LIBRARY_PATH", None)
-        if original:
-            os.environ["LD_LIBRARY_PATH"] = original
     app = QApplication(sys.argv)
     app.setApplicationName("I/O Pad")
+    app.setDesktopFileName("iopad")  # its icon on Linux
     app.setWindowIcon(QIcon(str(ICON)))
     if sys.platform == "darwin":
         gr.MacPad.open_devices()
